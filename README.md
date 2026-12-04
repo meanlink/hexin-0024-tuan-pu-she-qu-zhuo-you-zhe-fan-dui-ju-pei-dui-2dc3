@@ -35,6 +35,12 @@ docker compose exec -T backend python -m scripts.seed_demo
 
 已结轮次的回执进入 Bradley–Terry 模型。以双方实力差经 sigmoid 得到主方胜率，拟合对数损失并加 L2 正则，初始实力统一为零。排桌在可用桌数内枚举可行完整配对，最小化实力差绝对值之和，选手游戏偏好不同时加 0.15。已有对手组合为硬约束。枚举规模受最多 12 人限制，相同代价以昵称顺序确定结果。
 
-Python 3.11 / FastAPI 提供 API，PostgreSQL 16 负责回执事务和持久队列，Redis 记录 worker 心跳，Nginx 提供 API 网关。领域代码在 `backend/domain`，数据库约束在 `backend/migrations`。角色枚举在 `001_core.sql` 与路由依赖中。轮次状态写在 `020_rounds.sql` 和 `rounds.py`，配对计算更新写在 `tasks.py`。许可证见 LICENSE。
+## 胜率预报实验
+
+协会在比较两种拟合窗口：`full` 用本赛季全部已结对局（原法），`recent` 只取最近三个已结轮次。排桌任务完成即派出 `forecast-round` 预报任务，对每桌报两版主方胜率，写入 `forecasts` 并随 `GET /seasons/{code}/rounds/{number}` 返回。锁桌不等预报：锁桌时逐桌快照两版胜率，缺任一版的桌记入 `forecast_marks` 漏报；锁桌响应带 `forecast_misses`。预报失败可 `POST /seasons/{code}/rounds/{number}/forecast` 重试，但锁桌后补算只更新展示，不改快照、不入评分。
+
+结轮时派出 `score-round` 结算任务，只对双报齐全的同一批桌比较两版对数损失，写入 `forecast_scores`；重复结算靠主键去重，不重复计分。结算失败可 `POST /seasons/{code}/rounds/{number}/score` 重试。`GET /seasons/{code}/forecast-score` 给出两版平均对数损失、参评桌数与漏报桌数。
+
+Python 3.11 / FastAPI 提供 API，PostgreSQL 16 负责回执事务和持久队列，Redis 记录 worker 心跳，Nginx 提供 API 网关。领域代码在 `backend/domain`，数据库约束在 `backend/migrations`。角色枚举在 `001_core.sql` 与路由依赖中。轮次状态写在 `020_rounds.sql` 和 `rounds.py`，配对计算更新写在 `tasks.py`，双版预报与评分写在 `forecasts.py` 和 `050_forecasts.sql`。许可证见 LICENSE。
 
 本地直接开发时可用 Compose 启动 db 和 redis。配置各自的连接地址后，在 backend 安装 requirements 并分别运行 `uvicorn main:app` 和 `python -m core.queue_worker`。

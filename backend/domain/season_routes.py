@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 
 from core.access import allow
 from core.db import transaction
-from domain import registration, seasons
+from domain import forecasts, registration, seasons
 from domain.contracts import Code, Nickname, Registration, SeasonRequest
 from domain.round_reads import leaderboard
 
@@ -49,3 +49,9 @@ def withdraw(code: Code, nickname: Nickname, _user=Depends(allow("admin", "opera
 def strengths(code: Code, _user=Depends(allow())):
     with transaction() as conn:
         return leaderboard(conn, code)
+
+
+@router.get("/seasons/{code}/forecast-score")
+def forecast_score(code: Code, _user=Depends(allow())):
+    with transaction() as conn:
+        return forecasts.season_score(conn, code)

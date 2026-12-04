@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends
 
 from core.access import allow
 from core.db import transaction
-from domain import receipts, round_reads, rounds
+from domain import forecasts, receipts, round_reads, rounds
 from domain.contracts import Code, ResultRequest
 
 router = APIRouter(prefix="/seasons/{code}/rounds", tags=["Round boards"])
@@ -36,6 +36,18 @@ def discard_round(code: Code, number: int, _user=Depends(allow("admin", "operato
 def add_receipt(code: Code, number: int, board: int, body: ResultRequest, user=Depends(allow("admin", "operator"))):
     with transaction() as conn:
         return receipts.record(conn, code, number, board, body.winner, user["id"])
+
+
+@router.post("/{number}/forecast", status_code=202)
+def forecast_round(code: Code, number: int, _user=Depends(allow("admin", "operator"))):
+    with transaction() as conn:
+        return forecasts.request_forecast(conn, code, number)
+
+
+@router.post("/{number}/score", status_code=202)
+def score_round(code: Code, number: int, _user=Depends(allow("admin", "operator"))):
+    with transaction() as conn:
+        return forecasts.request_scoring(conn, code, number)
 
 
 @router.post("/{number}/finish")

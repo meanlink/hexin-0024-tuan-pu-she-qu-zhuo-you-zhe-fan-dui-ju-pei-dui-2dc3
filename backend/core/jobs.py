@@ -16,6 +16,17 @@ def enqueue(conn, kind: str, payload: dict) -> dict:
     ).fetchone()
 
 
+def enqueue_once(conn, kind: str, payload: dict) -> dict:
+    existing = conn.execute(
+        "SELECT id, kind, status FROM jobs WHERE kind=%s AND payload=%s AND status='queued' "
+        "ORDER BY id LIMIT 1",
+        (kind, Jsonb(payload)),
+    ).fetchone()
+    if existing is not None:
+        return existing
+    return enqueue(conn, kind, payload)
+
+
 @router.get("/jobs/{job_id}")
 def detail(job_id: int, _user=Depends(allow())):
     with transaction() as conn:

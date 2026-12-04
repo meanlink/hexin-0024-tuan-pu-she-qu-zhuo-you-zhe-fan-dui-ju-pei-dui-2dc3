@@ -1,4 +1,6 @@
 from core.errors import DomainError
+from core.jobs import enqueue_once
+from domain import forecasts
 from domain.history import previous_pairs
 from domain.ratings import estimate
 from domain.registration import list_entrants
@@ -8,9 +10,13 @@ from domain.table_optimizer import best_tables
 
 
 def run(conn, kind, payload):
+    code, number = payload["code"], payload["number"]
+    if kind == "forecast-round":
+        return forecasts.run_forecast(conn, code, number)
+    if kind == "score-round":
+        return forecasts.run_scoring(conn, code, number)
     if kind != "pair-round":
         raise DomainError(400, "Unsupported scheduling job")
-    code, number = payload["code"], payload["number"]
     require(conn, code, lock=True)
     round_row = current(conn, code, number, lock=True)
     if round_row["state"] != "pairing":
@@ -35,5 +41,6 @@ def run(conn, kind, payload):
             (code, number, index, home, away, gap),
         )
     conn.execute("UPDATE rounds SET state='draft' WHERE season_code=%s AND number=%s", (code, number))
+    enqueue_once(conn, "forecast-round", {"code": code, "number": number})
     return {"season": code, "round": number, "state": "draft", "boards": len(boards),
             "mean_log_loss": round(loss, 6), "pairing_cost": round(cost, 6)}
